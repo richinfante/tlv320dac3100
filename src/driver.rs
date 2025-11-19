@@ -1,3 +1,5 @@
+use core::u8;
+
 use embedded_hal as hal;
 use hal::i2c::I2c;
 use crate::bits::{get_bits, set_bits};
@@ -850,11 +852,27 @@ impl<I2C: I2c> TLV320DAC3100<I2C> {
         right_data_path: RightDataPath,
         soft_stepping: SoftStepping
     ) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
-        let mut reg_val: u8 = (left_powered as u8) << 7;
-        reg_val |= (right_powered as u8) << 6;
-        reg_val |= (left_data_path as u8) << 4;
-        reg_val |= (right_data_path as u8) << 2;
-        reg_val |= soft_stepping as u8;
+        // Start with 0
+        let mut reg_val: u8 = 0;
+
+        // Set DAC power bits
+        if left_powered {
+            reg_val |= 1 << 7;
+        }
+        if right_powered {
+            reg_val |= 1 << 6;
+        }
+
+        // Set left and right data paths
+        reg_val |= (left_data_path as u8 & 0b11) << 4;  // bits 5:4
+        reg_val |= (right_data_path as u8 & 0b11) << 2; // bits 3:2
+
+        // Set soft stepping (only bit 1 is used, bit 0 reserved)
+        reg_val |= (soft_stepping as u8 & 0b10);
+
+        // Bit 0 is reserved, always clear
+        reg_val &= !0b00000001;
+
         self.write_reg(0, DAC_DATA_PATH_SETUP, reg_val)
     }
 
@@ -1069,6 +1087,27 @@ impl<I2C: I2c> TLV320DAC3100<I2C> {
         self.write_reg(1, HPR_DRIVER, reg_val)
     }
 
+    pub fn set_hpl_output_driver_power(&mut self, powered: bool) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
+        // Table 6-25. Audio-Output Stage-Power Configurations
+        let mut reg_val = self.read_reg(1, HP_OUTPUT_DRIVER_CONTROL)?;
+        set_bits(&mut reg_val, powered as u8, 7, 0b1000_0000);
+        self.write_reg(1, HP_OUTPUT_DRIVER_CONTROL, reg_val)
+    }
+
+    pub fn set_hpr_output_driver_power(&mut self, powered: bool) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
+        // Table 6-25. Audio-Output Stage-Power Configurations
+        let mut reg_val = self.read_reg(1, HP_OUTPUT_DRIVER_CONTROL)?;
+        set_bits(&mut reg_val, powered as u8, 6, 0b0100_0000);
+        self.write_reg(1, HP_OUTPUT_DRIVER_CONTROL, reg_val)
+    }
+
+    pub fn set_spk_output_driver_power(&mut self, powered: bool) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
+        // Table 6-25. Audio-Output Stage-Power Configurations
+        let mut reg_val = self.read_reg(1, SPK_OUTPUT_DRIVER_CONTROL)?;
+        set_bits(&mut reg_val, powered as u8, 7, 0b1000_0000);
+        self.write_reg(1, SPK_OUTPUT_DRIVER_CONTROL, reg_val)
+    }
+
     pub fn set_i2c_bus_condition(&mut self, accept_address: bool) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
         let mut reg_val = self.read_reg(0, I2C_BUS_CONDITION)?;
         set_bits(&mut reg_val, accept_address as u8, 5, 0b0010_0000);
@@ -1237,8 +1276,18 @@ impl<I2C: I2c> TLV320DAC3100<I2C> {
         self.write_reg(0, VOL_MICDET_PIN_SAR_ADC, reg_val)
     }
 
-    fn write_reg(&mut self, page: u8, reg_addr: u8, reg_val: u8) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
+    pub fn write_reg(&mut self, page: u8, reg_addr: u8, reg_val: u8) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
         self.select_page(page)?;
+        defmt::debug!("Writing to register: page={}, addr=0x{:02X}, val=0x{:02X}", page, reg_addr, reg_val);
         Ok(self.i2c.write(I2C_DEVICE_ADDRESS, &[reg_addr, reg_val]).map_err(TLV320DAC3100Error::I2C)?)
+    }
+
+    pub fn write_multiple_regs(&mut self, data: &[(u8, u8, u8)]) -> Result<(), TLV320DAC3100Error<I2C::Error>> {
+        defmt::debug!("Writing multiple registers: {:?}", data);
+        for (page, reg_addr, reg_val) in data.iter() {
+            self.write_reg(*page, *reg_addr, *reg_val)?;
+        }
+
+        Ok(())
     }
 }

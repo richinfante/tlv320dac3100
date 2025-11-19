@@ -66,6 +66,8 @@ pub const HPR_DRIVER: u8 = 0x29;
 pub const CLASS_D_SPK_DRIVER: u8 = 0x2a;
 pub const HP_DRIVER_CONTROL: u8 = 0x2c;
 pub const MICBIAS: u8 = 0x2e;
+pub const HP_OUTPUT_DRIVER_CONTROL: u8 = 0x31;
+pub const SPK_OUTPUT_DRIVER_CONTROL: u8 = 0x32;
 pub const INPUT_CM_SETTINGS: u8 = 0x32;
 
 // page 3

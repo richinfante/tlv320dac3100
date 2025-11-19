@@ -3,8 +3,8 @@ pub(crate) fn get_bits(byte: u8, bits: u8, lsb_offset: u8) -> u8 {
 }
 
 pub(crate) fn set_bits(byte: &mut u8, data: u8, lsb_offset: u8, mask: u8) {
-    *byte &= !mask;
-    *byte |= (data << lsb_offset) & mask
+    *byte &= !mask; // Clear the bits at the mask position
+    *byte |= (data << lsb_offset) & mask; // Set the new bits
 }
 
 #[cfg(test)]
